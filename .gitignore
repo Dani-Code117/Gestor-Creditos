@@ -14,8 +14,14 @@
 .cxx
 local.properties
 
-# Dependencias PHP
+# Dependencias y ejecutables PHP
 **/vendor/
+**/composer.phar
 
 # Claves privadas del servidor
 **/*service-account*.json
+**/*firebase-adminsdk*.json
+
+# Archivos temporales / logs
+*.log
+Thumbs.db
