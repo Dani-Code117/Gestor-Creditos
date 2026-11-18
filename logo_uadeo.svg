@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="160" height="160" viewBox="0 0 160 160" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="shieldGrad" x1="20" y1="16" x2="140" y2="144" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#D1E4FF"/>
+    </linearGradient>
+    <filter id="softShadow" x="-10%" y="-10%" width="120%" height="125%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#001D36" flood-opacity="0.35"/>
+    </filter>
+  </defs>
+  <g id="logo_uadeo">
+    <!-- Circulo Exterior Institucional -->
+    <circle id="Fondo_Escudo" cx="80" cy="80" r="72" fill="url(#shieldGrad)" filter="url(#softShadow)"/>
+    <circle id="Anillo_Interior" cx="80" cy="80" r="64" stroke="#0061A4" stroke-width="3" stroke-dasharray="4 2" fill="none"/>
+    <circle id="Centro_Azul" cx="80" cy="80" r="56" fill="#0061A4"/>
+    <!-- Birrete Universitario (Vector ic_school escalado) -->
+    <g id="Icono_Birrete" transform="translate(44, 38) scale(3.0)">
+      <path d="M5,13.18v4L12,21l7,-3.82v-4L12,17L5,13.18zM12,3L1,9l11,6l9,-4.91V17h2V9L12,3z" fill="#FFFFFF"/>
+    </g>
+    <!-- Siglas UAdeO -->
+    <text id="Texto_UAdeO" x="80" y="122" text-anchor="middle" fill="#D1E4FF" font-family="Roboto, Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="1.5">UAdeO</text>
+  </g>
+</svg>

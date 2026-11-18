@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "291157712571",
+    "project_id": "gestor-creditos-d0ad9",
+    "storage_bucket": "gestor-creditos-d0ad9.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:291157712571:android:f00f561dfc4b330f64939e",
+        "android_client_info": {
+          "package_name": "com.valenzuela.gestorcreditos"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD2GzpXeah8wy_ULzMhFZOKxRUI-8EIQVM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
