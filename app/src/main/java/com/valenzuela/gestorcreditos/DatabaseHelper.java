@@ -12,7 +12,7 @@ import java.util.List;
 public class DatabaseHelper extends SQLiteOpenHelper {
 
     private static final String DATABASE_NAME = "GestorCreditosLocal.db";
-    private static final int DATABASE_VERSION = 4;
+    private static final int DATABASE_VERSION = 5;
 
     // Tabla de Usuarios
     public static final String TABLE_USUARIOS = "usuarios";
@@ -33,6 +33,8 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     public static final String COLUMN_MOV_FECHA = "fecha";
     public static final String COLUMN_MOV_HORAS = "horas";
     public static final String COLUMN_MOV_DESCRIPCION = "descripcion";
+    public static final String COLUMN_MOV_FOTO = "foto";
+    public static final String COLUMN_MOV_UBICACION = "ubicacion";
     public static final String COLUMN_MOV_SINCRONIZADO = "sincronizado";
 
     private static final String CREATE_TABLE_MOVIMIENTOS = "CREATE TABLE IF NOT EXISTS " + TABLE_MOVIMIENTOS + " ("
@@ -43,6 +45,8 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             + COLUMN_MOV_FECHA + " TEXT NOT NULL, "
             + COLUMN_MOV_HORAS + " INTEGER NOT NULL, "
             + COLUMN_MOV_DESCRIPCION + " TEXT NOT NULL, "
+            + COLUMN_MOV_FOTO + " TEXT DEFAULT '', "
+            + COLUMN_MOV_UBICACION + " TEXT DEFAULT '', "
             + COLUMN_MOV_SINCRONIZADO + " INTEGER DEFAULT 0)";
 
     public DatabaseHelper(Context context) {
@@ -95,6 +99,16 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         }
         if (oldVersion < 4) {
             db.execSQL(CREATE_TABLE_MOVIMIENTOS);
+        }
+        if (oldVersion < 5) {
+            try {
+                db.execSQL("ALTER TABLE " + TABLE_MOVIMIENTOS + " ADD COLUMN " + COLUMN_MOV_FOTO + " TEXT DEFAULT ''");
+            } catch (Exception ignored) {
+            }
+            try {
+                db.execSQL("ALTER TABLE " + TABLE_MOVIMIENTOS + " ADD COLUMN " + COLUMN_MOV_UBICACION + " TEXT DEFAULT ''");
+            } catch (Exception ignored) {
+            }
         }
     }
 
@@ -178,6 +192,10 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     // --- OPERACIONES LOCALES PARA MOVIMIENTOS DE ACTIVIDADES ---
 
     public long insertarMovimiento(String matricula, int idSubtipo, String nombreSubtipo, String fecha, int horas, String descripcion, int sincronizado) {
+        return insertarMovimiento(matricula, idSubtipo, nombreSubtipo, fecha, horas, descripcion, "", "", sincronizado);
+    }
+
+    public long insertarMovimiento(String matricula, int idSubtipo, String nombreSubtipo, String fecha, int horas, String descripcion, String foto, String ubicacion, int sincronizado) {
         SQLiteDatabase db = this.getWritableDatabase();
         ContentValues values = new ContentValues();
         values.put(COLUMN_MOV_MATRICULA, matricula);
@@ -186,6 +204,8 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         values.put(COLUMN_MOV_FECHA, fecha);
         values.put(COLUMN_MOV_HORAS, horas);
         values.put(COLUMN_MOV_DESCRIPCION, descripcion);
+        values.put(COLUMN_MOV_FOTO, foto != null ? foto : "");
+        values.put(COLUMN_MOV_UBICACION, ubicacion != null ? ubicacion : "");
         values.put(COLUMN_MOV_SINCRONIZADO, sincronizado);
         return db.insert(TABLE_MOVIMIENTOS, null, values);
     }
@@ -199,6 +219,8 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         );
 
         if (cursor.moveToFirst()) {
+            int idxFoto = cursor.getColumnIndex(COLUMN_MOV_FOTO);
+            int idxUbicacion = cursor.getColumnIndex(COLUMN_MOV_UBICACION);
             do {
                 int id = cursor.getInt(cursor.getColumnIndexOrThrow(COLUMN_MOV_ID));
                 String mat = cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_MOV_MATRICULA));
@@ -207,9 +229,11 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 String fecha = cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_MOV_FECHA));
                 int horas = cursor.getInt(cursor.getColumnIndexOrThrow(COLUMN_MOV_HORAS));
                 String descripcion = cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_MOV_DESCRIPCION));
+                String foto = idxFoto != -1 && !cursor.isNull(idxFoto) ? cursor.getString(idxFoto) : "";
+                String ubicacion = idxUbicacion != -1 && !cursor.isNull(idxUbicacion) ? cursor.getString(idxUbicacion) : "";
                 int sincronizado = cursor.getInt(cursor.getColumnIndexOrThrow(COLUMN_MOV_SINCRONIZADO));
 
-                lista.add(new MovimientoActividad(id, mat, idSubtipo, nombreSubtipo, fecha, horas, descripcion, sincronizado));
+                lista.add(new MovimientoActividad(id, mat, idSubtipo, nombreSubtipo, fecha, horas, descripcion, foto, ubicacion, sincronizado));
             } while (cursor.moveToNext());
         }
         cursor.close();
@@ -225,6 +249,8 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         );
 
         if (cursor.moveToFirst()) {
+            int idxFoto = cursor.getColumnIndex(COLUMN_MOV_FOTO);
+            int idxUbicacion = cursor.getColumnIndex(COLUMN_MOV_UBICACION);
             do {
                 int id = cursor.getInt(cursor.getColumnIndexOrThrow(COLUMN_MOV_ID));
                 String mat = cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_MOV_MATRICULA));
@@ -233,8 +259,10 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 String fecha = cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_MOV_FECHA));
                 int horas = cursor.getInt(cursor.getColumnIndexOrThrow(COLUMN_MOV_HORAS));
                 String descripcion = cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_MOV_DESCRIPCION));
+                String foto = idxFoto != -1 && !cursor.isNull(idxFoto) ? cursor.getString(idxFoto) : "";
+                String ubicacion = idxUbicacion != -1 && !cursor.isNull(idxUbicacion) ? cursor.getString(idxUbicacion) : "";
 
-                lista.add(new MovimientoActividad(id, mat, idSubtipo, nombreSubtipo, fecha, horas, descripcion, 0));
+                lista.add(new MovimientoActividad(id, mat, idSubtipo, nombreSubtipo, fecha, horas, descripcion, foto, ubicacion, 0));
             } while (cursor.moveToNext());
         }
         cursor.close();

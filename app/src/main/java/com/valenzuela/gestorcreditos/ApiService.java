@@ -39,6 +39,9 @@ public interface ApiService {
     @DELETE("crud_tutores.php")
     Call<ResponseBody> eliminarTutor(@Query("id") int id);
 
+    @POST("actualizar_token_tutor.php")
+    Call<ResponseBody> actualizarTokenTutor(@Body TokenTutorRequest request);
+
     // --- MÉTODOS PARA ACTIVIDADES TIPO Y SUBTIPO ---
 
     @GET("crud_actividades_tipo.php")

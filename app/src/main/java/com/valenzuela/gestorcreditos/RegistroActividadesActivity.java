@@ -1,28 +1,51 @@
 package com.valenzuela.gestorcreditos;
 
+import android.Manifest;
+import android.annotation.SuppressLint;
 import android.app.DatePickerDialog;
+import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Bundle;
+import android.provider.MediaStore;
+import android.util.Base64;
 import android.view.View;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.Toolbar;
+import androidx.core.content.ContextCompat;
+import androidx.core.os.BundleCompat;
+
+import com.google.android.gms.location.FusedLocationProviderClient;
+import com.google.android.gms.location.LocationServices;
+import com.google.android.gms.location.Priority;
+import com.google.android.gms.tasks.CancellationTokenSource;
 
 import org.json.JSONObject;
 
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import okhttp3.ResponseBody;
 import retrofit2.Call;
@@ -30,10 +53,14 @@ import retrofit2.Callback;
 import retrofit2.Response;
 
 public class RegistroActividadesActivity extends AppCompatActivity {
+    private static final int MAX_IMAGE_DIMENSION = 1024;
+
     private TextView tvAlumnoActual;
     private Spinner spinnerTipo, spinnerSubtipo;
     private EditText etFecha, etHoras, etDescripcion;
-    private Button btnRegistrar;
+    private ImageView imgEvidencia;
+    private Button btnCamara, btnGaleria, btnUbicacion, btnRegistrar;
+    private TextView tvUbicacion;
     private LinearLayout llMisActividades;
 
     private List<ActividadTipo> listaTiposGlobal;
@@ -43,6 +70,17 @@ public class RegistroActividadesActivity extends AppCompatActivity {
     private DatabaseHelper dbHelper;
     private String matriculaAlumno = "";
     private String nombreAlumno = "";
+    private String fotoBase64 = "";
+    private String ubicacionGPS = "";
+
+    private FusedLocationProviderClient fusedLocationClient;
+    private CancellationTokenSource locationCancellationTokenSource;
+    private final ExecutorService imageExecutor = Executors.newSingleThreadExecutor();
+
+    private ActivityResultLauncher<Intent> cameraLauncher;
+    private ActivityResultLauncher<Intent> galleryLauncher;
+    private ActivityResultLauncher<String> cameraPermissionLauncher;
+    private ActivityResultLauncher<String[]> locationPermissionLauncher;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -59,6 +97,7 @@ public class RegistroActividadesActivity extends AppCompatActivity {
         }
 
         dbHelper = new DatabaseHelper(this);
+        fusedLocationClient = LocationServices.getFusedLocationProviderClient(this);
 
         // Recuperar matrícula y nombre desde Intent o SharedPreferences
         SharedPreferences sesionPrefs = getSharedPreferences("sesion_usuario", MODE_PRIVATE);
@@ -85,6 +124,11 @@ public class RegistroActividadesActivity extends AppCompatActivity {
         etFecha = findViewById(R.id.etFecha);
         etHoras = findViewById(R.id.etHoras);
         etDescripcion = findViewById(R.id.etDescripcion);
+        imgEvidencia = findViewById(R.id.imgPrevisualizacionEvidencia);
+        btnCamara = findViewById(R.id.btnTomarFoto);
+        btnGaleria = findViewById(R.id.btnAbrirGaleria);
+        btnUbicacion = findViewById(R.id.btnObtenerUbicacion);
+        tvUbicacion = findViewById(R.id.tvUbicacionCapturada);
         btnRegistrar = findViewById(R.id.btnRegistrar);
         llMisActividades = findViewById(R.id.llMisActividades);
 
@@ -99,7 +143,12 @@ public class RegistroActividadesActivity extends AppCompatActivity {
 
         listaSubtiposFiltrados = new ArrayList<>();
 
+        configurarActivityResultLaunchers();
+
         etFecha.setOnClickListener(v -> mostrarSelectorFecha());
+        btnCamara.setOnClickListener(v -> abrirCamara());
+        btnGaleria.setOnClickListener(v -> abrirGaleria());
+        btnUbicacion.setOnClickListener(v -> obtenerUbicacionGPS());
 
         cargarTiposYSubtipos();
 
@@ -124,6 +173,207 @@ public class RegistroActividadesActivity extends AppCompatActivity {
             }
             cargarMisActividades();
         }
+    }
+
+    private void configurarActivityResultLaunchers() {
+        cameraPermissionLauncher = registerForActivityResult(
+                new ActivityResultContracts.RequestPermission(),
+                isGranted -> {
+                    if (isGranted) {
+                        lanzarIntentCamara();
+                    } else {
+                        Toast.makeText(this, "Se requiere permiso de cámara para tomar fotografías", Toast.LENGTH_SHORT).show();
+                    }
+                }
+        );
+
+        locationPermissionLauncher = registerForActivityResult(
+                new ActivityResultContracts.RequestMultiplePermissions(),
+                permissions -> {
+                    Boolean fineGranted = permissions.getOrDefault(Manifest.permission.ACCESS_FINE_LOCATION, false);
+                    Boolean coarseGranted = permissions.getOrDefault(Manifest.permission.ACCESS_COARSE_LOCATION, false);
+                    if (Boolean.TRUE.equals(fineGranted) || Boolean.TRUE.equals(coarseGranted)) {
+                        solicitarCoordenadasGPS();
+                    } else {
+                        Toast.makeText(this, "Se requiere permiso de ubicación para obtener el GPS", Toast.LENGTH_SHORT).show();
+                    }
+                }
+        );
+
+        cameraLauncher = registerForActivityResult(
+                new ActivityResultContracts.StartActivityForResult(),
+                result -> {
+                    if (result.getResultCode() == RESULT_OK && result.getData() != null && result.getData().getExtras() != null) {
+                        Bitmap photo = BundleCompat.getParcelable(result.getData().getExtras(), "data", Bitmap.class);
+                        if (photo != null) {
+                            imgEvidencia.setImageBitmap(photo);
+                            imageExecutor.execute(() -> {
+                                String base64 = convertirBitmapABase64(photo);
+                                runOnUiThread(() -> {
+                                    if (isFinishing() || isDestroyed()) return;
+                                    fotoBase64 = base64;
+                                    Toast.makeText(this, "Evidencia fotográfica capturada", Toast.LENGTH_SHORT).show();
+                                });
+                            });
+                        }
+                    }
+                }
+        );
+
+        galleryLauncher = registerForActivityResult(
+                new ActivityResultContracts.StartActivityForResult(),
+                result -> {
+                    if (result.getResultCode() == RESULT_OK && result.getData() != null) {
+                        Uri selectedImage = result.getData().getData();
+                        if (selectedImage != null) {
+                            imageExecutor.execute(() -> {
+                                try (InputStream imageStream = getContentResolver().openInputStream(selectedImage)) {
+                                    Bitmap bitmap = BitmapFactory.decodeStream(imageStream);
+                                    if (bitmap != null) {
+                                        Bitmap scaled = escalarBitmapSiEsNecesario(bitmap);
+                                        String base64 = convertirBitmapABase64(scaled);
+                                        runOnUiThread(() -> {
+                                            if (isFinishing() || isDestroyed()) return;
+                                            imgEvidencia.setImageBitmap(scaled);
+                                            fotoBase64 = base64;
+                                            Toast.makeText(this, "Imagen seleccionada de galería", Toast.LENGTH_SHORT).show();
+                                        });
+                                    } else {
+                                        runOnUiThread(() -> {
+                                            if (isFinishing() || isDestroyed()) return;
+                                            Toast.makeText(this, "No se pudo leer la imagen seleccionada", Toast.LENGTH_SHORT).show();
+                                        });
+                                    }
+                                } catch (Exception e) {
+                                    runOnUiThread(() -> {
+                                        if (isFinishing() || isDestroyed()) return;
+                                        Toast.makeText(this, "Error al cargar imagen: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                                    });
+                                }
+                            });
+                        }
+                    }
+                }
+        );
+    }
+
+    private void abrirCamara() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA);
+            return;
+        }
+        lanzarIntentCamara();
+    }
+
+    private void lanzarIntentCamara() {
+        Intent intent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+        try {
+            cameraLauncher.launch(intent);
+        } catch (Exception e) {
+            Toast.makeText(this, "No se encontró aplicación de cámara disponible", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void abrirGaleria() {
+        Intent intent = new Intent(Intent.ACTION_PICK);
+        intent.setDataAndType(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "image/*");
+        try {
+            galleryLauncher.launch(intent);
+        } catch (Exception e) {
+            Intent fallbackIntent = new Intent(Intent.ACTION_GET_CONTENT);
+            fallbackIntent.setType("image/*");
+            galleryLauncher.launch(fallbackIntent);
+        }
+    }
+
+    private void obtenerUbicacionGPS() {
+        boolean tieneFine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED;
+        boolean tieneCoarse = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED;
+
+        if (!tieneFine && !tieneCoarse) {
+            locationPermissionLauncher.launch(new String[]{
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+            });
+            return;
+        }
+        solicitarCoordenadasGPS();
+    }
+
+    @SuppressLint("MissingPermission")
+    private void solicitarCoordenadasGPS() {
+        tvUbicacion.setText("Obteniendo ubicación GPS...");
+
+        fusedLocationClient.getLastLocation().addOnSuccessListener(this, location -> {
+            if (isFinishing() || isDestroyed()) return;
+            if (location != null) {
+                mostrarUbicacionObtenida(location.getLatitude(), location.getLongitude());
+            } else {
+                // Si no hay última ubicación en caché, solicitar una lectura actual en tiempo real
+                if (locationCancellationTokenSource != null) {
+                    locationCancellationTokenSource.cancel();
+                }
+                locationCancellationTokenSource = new CancellationTokenSource();
+                fusedLocationClient.getCurrentLocation(
+                        Priority.PRIORITY_HIGH_ACCURACY,
+                        locationCancellationTokenSource.getToken()
+                ).addOnSuccessListener(this, currentLocation -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    if (currentLocation != null) {
+                        mostrarUbicacionObtenida(currentLocation.getLatitude(), currentLocation.getLongitude());
+                    } else {
+                        restaurarTextoUbicacionSiVacia();
+                        Toast.makeText(this, "Asegúrate de activar el GPS en el dispositivo", Toast.LENGTH_LONG).show();
+                    }
+                }).addOnFailureListener(this, e -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    restaurarTextoUbicacionSiVacia();
+                    Toast.makeText(this, "No se pudo obtener la ubicación GPS", Toast.LENGTH_SHORT).show();
+                });
+            }
+        }).addOnFailureListener(this, e -> {
+            if (isFinishing() || isDestroyed()) return;
+            restaurarTextoUbicacionSiVacia();
+            Toast.makeText(this, "Error al consultar el servicio de ubicación", Toast.LENGTH_SHORT).show();
+        });
+    }
+
+    private void mostrarUbicacionObtenida(double lat, double lng) {
+        ubicacionGPS = String.format(Locale.US, "%.6f, %.6f", lat, lng);
+        tvUbicacion.setText("GPS: " + ubicacionGPS);
+        Toast.makeText(this, "Ubicación obtenida", Toast.LENGTH_SHORT).show();
+    }
+
+    private void restaurarTextoUbicacionSiVacia() {
+        if (ubicacionGPS.isEmpty()) {
+            tvUbicacion.setText("Ubicación: No registrada");
+        } else {
+            tvUbicacion.setText("GPS: " + ubicacionGPS);
+        }
+    }
+
+    private Bitmap escalarBitmapSiEsNecesario(Bitmap bitmap) {
+        int width = bitmap.getWidth();
+        int height = bitmap.getHeight();
+        int maxDim = Math.max(width, height);
+        if (maxDim <= MAX_IMAGE_DIMENSION) {
+            return bitmap;
+        }
+        float scale = (float) MAX_IMAGE_DIMENSION / maxDim;
+        int newWidth = Math.round(width * scale);
+        int newHeight = Math.round(height * scale);
+        return Bitmap.createScaledBitmap(bitmap, newWidth, newHeight, true);
+    }
+
+    // Convertidor de Bitmap a String Base64 para enviar vía JSON a PHP
+    private String convertirBitmapABase64(Bitmap bitmap) {
+        Bitmap scaled = escalarBitmapSiEsNecesario(bitmap);
+        ByteArrayOutputStream byteArrayOutputStream = new ByteArrayOutputStream();
+        scaled.compress(Bitmap.CompressFormat.JPEG, 70, byteArrayOutputStream); // Compresión al 70%
+        byte[] byteArray = byteArrayOutputStream.toByteArray();
+        return Base64.encodeToString(byteArray, Base64.NO_WRAP);
     }
 
     private void mostrarSelectorFecha() {
@@ -266,6 +516,9 @@ public class RegistroActividadesActivity extends AppCompatActivity {
             return;
         }
 
+        final String fotoEnviar = fotoBase64;
+        final String ubicacionEnviar = ubicacionGPS;
+
         MovimientoActividad mov = new MovimientoActividad(
                 matriculaAlumno,
                 subtipoElegido.getId(),
@@ -273,6 +526,8 @@ public class RegistroActividadesActivity extends AppCompatActivity {
                 fecha,
                 horasIngresadas,
                 desc,
+                fotoEnviar,
+                ubicacionEnviar,
                 0
         );
 
@@ -308,12 +563,14 @@ public class RegistroActividadesActivity extends AppCompatActivity {
                             fecha,
                             horasIngresadas,
                             desc,
+                            fotoEnviar,
+                            ubicacionEnviar,
                             1
                     );
                     Toast.makeText(
                             RegistroActividadesActivity.this,
-                            !mensaje.isEmpty() ? mensaje : "Actividad registrada con éxito",
-                            Toast.LENGTH_SHORT
+                            !mensaje.isEmpty() ? mensaje : "Actividad registrada. Tu tutor ha sido notificado.",
+                            Toast.LENGTH_LONG
                     ).show();
                     limpiarFormulario();
                     cargarMisActividades();
@@ -336,6 +593,8 @@ public class RegistroActividadesActivity extends AppCompatActivity {
                         fecha,
                         horasIngresadas,
                         desc,
+                        fotoEnviar,
+                        ubicacionEnviar,
                         0
                 );
                 if (localId != -1) {
@@ -424,8 +683,27 @@ public class RegistroActividadesActivity extends AppCompatActivity {
                     ? act.getNombre_subtipo()
                     : "Subtipo #" + act.getId_subtipo();
 
-            tvItem.setText("• " + subtipo + " (" + act.getHoras() + " hrs) - " + act.getFecha()
-                    + "\n  " + act.getDescripcion() + estado);
+            StringBuilder texto = new StringBuilder();
+            texto.append("• ").append(subtipo)
+                    .append(" (").append(act.getHoras()).append(" hrs) - ").append(act.getFecha())
+                    .append("\n  ").append(act.getDescripcion()).append(estado);
+
+            boolean tieneFoto = act.getFoto() != null && !act.getFoto().isEmpty();
+            boolean tieneUbicacion = act.getUbicacion() != null && !act.getUbicacion().isEmpty();
+            if (tieneFoto || tieneUbicacion) {
+                texto.append("\n  ");
+                if (tieneFoto) {
+                    texto.append("📷 Evidencia adjunta");
+                }
+                if (tieneFoto && tieneUbicacion) {
+                    texto.append("  |  ");
+                }
+                if (tieneUbicacion) {
+                    texto.append("📍 ").append(act.getUbicacion());
+                }
+            }
+
+            tvItem.setText(texto.toString());
             tvItem.setPadding(16, 16, 16, 16);
             tvItem.setBackgroundColor(Color.parseColor("#F5F5F5"));
 
@@ -443,6 +721,19 @@ public class RegistroActividadesActivity extends AppCompatActivity {
         etFecha.setText("");
         etHoras.setText("");
         etDescripcion.setText("");
+        fotoBase64 = "";
+        ubicacionGPS = "";
+        imgEvidencia.setImageDrawable(null);
+        tvUbicacion.setText("Ubicación: No registrada");
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (locationCancellationTokenSource != null) {
+            locationCancellationTokenSource.cancel();
+        }
+        imageExecutor.shutdownNow();
+        super.onDestroy();
     }
 
     @Override

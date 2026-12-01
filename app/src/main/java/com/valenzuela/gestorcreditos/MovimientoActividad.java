@@ -7,6 +7,8 @@ public class MovimientoActividad {
     private String fecha;
     private int horas;
     private String descripcion;
+    private String foto;      // Evidencia fotográfica en Base64
+    private String ubicacion; // Coordenadas GPS (Lat, Lng)
     private String nombre_subtipo;
     private int sincronizado; // 0 = Pendiente, 1 = Sincronizado
 
@@ -14,25 +16,41 @@ public class MovimientoActividad {
     }
 
     public MovimientoActividad(String matricula, int id_subtipo, String fecha, int horas, String descripcion) {
+        this(matricula, id_subtipo, fecha, horas, descripcion, "", "");
+    }
+
+    public MovimientoActividad(String matricula, int id_subtipo, String fecha, int horas, String descripcion, String foto, String ubicacion) {
         this.matricula = matricula;
         this.id_subtipo = id_subtipo;
         this.fecha = fecha;
         this.horas = horas;
         this.descripcion = descripcion;
+        this.foto = foto != null ? foto : "";
+        this.ubicacion = ubicacion != null ? ubicacion : "";
         this.sincronizado = 0;
     }
 
     public MovimientoActividad(String matricula, int id_subtipo, String nombre_subtipo, String fecha, int horas, String descripcion, int sincronizado) {
+        this(matricula, id_subtipo, nombre_subtipo, fecha, horas, descripcion, "", "", sincronizado);
+    }
+
+    public MovimientoActividad(String matricula, int id_subtipo, String nombre_subtipo, String fecha, int horas, String descripcion, String foto, String ubicacion, int sincronizado) {
         this.matricula = matricula;
         this.id_subtipo = id_subtipo;
         this.nombre_subtipo = nombre_subtipo;
         this.fecha = fecha;
         this.horas = horas;
         this.descripcion = descripcion;
+        this.foto = foto != null ? foto : "";
+        this.ubicacion = ubicacion != null ? ubicacion : "";
         this.sincronizado = sincronizado;
     }
 
     public MovimientoActividad(int id, String matricula, int id_subtipo, String nombre_subtipo, String fecha, int horas, String descripcion, int sincronizado) {
+        this(id, matricula, id_subtipo, nombre_subtipo, fecha, horas, descripcion, "", "", sincronizado);
+    }
+
+    public MovimientoActividad(int id, String matricula, int id_subtipo, String nombre_subtipo, String fecha, int horas, String descripcion, String foto, String ubicacion, int sincronizado) {
         this.id = id;
         this.matricula = matricula;
         this.id_subtipo = id_subtipo;
@@ -40,6 +58,8 @@ public class MovimientoActividad {
         this.fecha = fecha;
         this.horas = horas;
         this.descripcion = descripcion;
+        this.foto = foto != null ? foto : "";
+        this.ubicacion = ubicacion != null ? ubicacion : "";
         this.sincronizado = sincronizado;
     }
 
@@ -89,6 +109,22 @@ public class MovimientoActividad {
 
     public void setDescripcion(String descripcion) {
         this.descripcion = descripcion;
+    }
+
+    public String getFoto() {
+        return foto;
+    }
+
+    public void setFoto(String foto) {
+        this.foto = foto != null ? foto : "";
+    }
+
+    public String getUbicacion() {
+        return ubicacion;
+    }
+
+    public void setUbicacion(String ubicacion) {
+        this.ubicacion = ubicacion != null ? ubicacion : "";
     }
 
     public String getNombre_subtipo() {

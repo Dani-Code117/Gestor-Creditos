@@ -72,15 +72,17 @@ CREATE TABLE `movimientos_actividades` (
   `id_subtipo` int(11) NOT NULL,
   `fecha` date NOT NULL,
   `horas` int(11) NOT NULL,
-  `descripcion` text NOT NULL
+  `descripcion` text NOT NULL,
+  `foto` longtext DEFAULT NULL,
+  `ubicacion` varchar(255) DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 --
 -- Volcado de datos para la tabla `movimientos_actividades`
 --
 
-INSERT INTO `movimientos_actividades` (`id`, `matricula`, `id_subtipo`, `fecha`, `horas`, `descripcion`) VALUES
-(2, '12345', 1, '2026-11-18', 80, 'Apoyo en la jornada');
+INSERT INTO `movimientos_actividades` (`id`, `matricula`, `id_subtipo`, `fecha`, `horas`, `descripcion`, `foto`, `ubicacion`) VALUES
+(2, '12345', 1, '2026-11-18', 80, 'Apoyo en la jornada', NULL, NULL);
 
 -- --------------------------------------------------------
 
@@ -112,15 +114,17 @@ CREATE TABLE `tutores` (
   `clave` varchar(50) NOT NULL,
   `nombre` varchar(150) NOT NULL,
   `telefono` varchar(20) NOT NULL,
-  `correo` varchar(100) NOT NULL
+  `correo` varchar(100) NOT NULL,
+  `password` varchar(50) NOT NULL DEFAULT '1234',
+  `fcm_token` text DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 --
 -- Volcado de datos para la tabla `tutores`
 --
 
-INSERT INTO `tutores` (`id`, `clave`, `nombre`, `telefono`, `correo`) VALUES
-(1, '1212', 'Jefe Maestro', '6667778888', 'jony@gmail.com');
+INSERT INTO `tutores` (`id`, `clave`, `nombre`, `telefono`, `correo`, `password`, `fcm_token`) VALUES
+(1, '1212', 'Jefe Maestro', '6667778888', 'jony@gmail.com', '1234', NULL);
 
 -- --------------------------------------------------------
 
@@ -132,22 +136,23 @@ CREATE TABLE `usuarios` (
   `id` int(11) NOT NULL,
   `matricula` varchar(50) NOT NULL,
   `password` varchar(100) NOT NULL,
-  `nombre` varchar(150) NOT NULL
+  `nombre` varchar(150) NOT NULL,
+  `id_tutor` int(11) DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 --
 -- Volcado de datos para la tabla `usuarios`
 --
 
-INSERT INTO `usuarios` (`id`, `matricula`, `password`, `nombre`) VALUES
-(1, '12345', 'admin123', 'Usuario Demo'),
-(2, '22010002', '123456', 'Ana Sofía Martínez'),
-(3, '22010003', '123456', 'Luis Fernando Ruiz'),
-(4, '2000', '2000', 'Jeilo Verde'),
-(5, '1979', '12345', 'Rulis Duarte'),
-(6, '666', '12345', 'Herobrine'),
-(9, '22010004', '123456', 'Mariana Beltrán Ramos'),
-(10, '12121212121', '1q2w3e4r', 'Juanito');
+INSERT INTO `usuarios` (`id`, `matricula`, `password`, `nombre`, `id_tutor`) VALUES
+(1, '12345', 'admin123', 'Usuario Demo', 1),
+(2, '22010002', '123456', 'Ana Sofía Martínez', 1),
+(3, '22010003', '123456', 'Luis Fernando Ruiz', 1),
+(4, '2000', '2000', 'Jeilo Verde', 1),
+(5, '1979', '12345', 'Rulis Duarte', 1),
+(6, '666', '12345', 'Herobrine', 1),
+(9, '22010004', '123456', 'Mariana Beltrán Ramos', 1),
+(10, '12121212121', '1q2w3e4r', 'Juanito', 1);
 
 --
 -- Índices para tablas volcadas
@@ -191,7 +196,8 @@ ALTER TABLE `tutores`
 --
 ALTER TABLE `usuarios`
   ADD PRIMARY KEY (`id`),
-  ADD UNIQUE KEY `matricula` (`matricula`);
+  ADD UNIQUE KEY `matricula` (`matricula`),
+  ADD KEY `fk_usuario_tutor` (`id_tutor`);
 
 --
 -- AUTO_INCREMENT de las tablas volcadas

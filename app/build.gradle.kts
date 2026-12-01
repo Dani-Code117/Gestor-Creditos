@@ -49,4 +49,7 @@ dependencies {
     implementation("com.squareup.retrofit2:converter-gson:2.9.0")
     implementation("com.google.android.material:material:1.11.0")
 
+    // Servicios de Ubicación GPS de Google (Práctica 17)
+    implementation("com.google.android.gms:play-services-location:21.2.0")
+
 }

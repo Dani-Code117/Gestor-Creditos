@@ -79,17 +79,47 @@ public class MainActivity extends AppCompatActivity {
                             boolean success = jsonObject.getBoolean("success");
 
                             if (success) {
-                                String nombreAlumno = jsonObject.getString("nombre");
-
-                                getSharedPreferences("sesion_usuario", MODE_PRIVATE)
-                                        .edit()
-                                        .putString("MATRICULA_ALUMNO", matricula)
-                                        .putString("NOMBRE_ALUMNO", nombreAlumno)
-                                        .apply();
+                                String nombreUsuario = jsonObject.optString("nombre", "Usuario");
+                                String tipoUsuario = jsonObject.optString("tipo_usuario",
+                                        jsonObject.optString("rol", "alumno"));
+                                int idTutor = jsonObject.optInt("id_tutor", 0);
 
                                 Intent intent = new Intent(MainActivity.this, DashboardActivity.class);
-                                intent.putExtra("MATRICULA_ALUMNO", matricula);
-                                intent.putExtra("NOMBRE_ALUMNO", nombreAlumno);
+                                intent.putExtra("TIPO_USUARIO", tipoUsuario);
+                                intent.putExtra("ROL_USUARIO", tipoUsuario);
+
+                                if ("tutor".equalsIgnoreCase(tipoUsuario)) {
+                                    String nombreTutor = jsonObject.optString("nombre", "Tutor");
+                                    getSharedPreferences("sesion_usuario", MODE_PRIVATE)
+                                            .edit()
+                                            .putString("TIPO_USUARIO", "tutor")
+                                            .putString("ROL_USUARIO", "tutor")
+                                            .putInt("ID_TUTOR", idTutor)
+                                            .putString("NOMBRE_TUTOR", nombreTutor)
+                                            .putString("NOMBRE_ALUMNO", nombreTutor)
+                                            .remove("MATRICULA_ALUMNO")
+                                            .apply();
+
+                                    intent.putExtra("ID_TUTOR", idTutor);
+                                    intent.putExtra("NOMBRE_TUTOR", nombreTutor);
+                                    intent.putExtra("NOMBRE_ALUMNO", nombreTutor);
+                                } else {
+                                    String matAlumno = jsonObject.optString("matricula", matricula);
+                                    getSharedPreferences("sesion_usuario", MODE_PRIVATE)
+                                            .edit()
+                                            .putString("TIPO_USUARIO", "alumno")
+                                            .putString("ROL_USUARIO", "alumno")
+                                            .putString("MATRICULA_ALUMNO", matAlumno)
+                                            .putString("NOMBRE_ALUMNO", nombreUsuario)
+                                            .putInt("ID_TUTOR", idTutor)
+                                            .remove("NOMBRE_TUTOR")
+                                            .apply();
+
+                                    intent.putExtra("MATRICULA_ALUMNO", matAlumno);
+                                    intent.putExtra("NOMBRE_ALUMNO", nombreUsuario);
+                                    intent.putExtra("ID_TUTOR", idTutor);
+                                }
+
                                 startActivity(intent);
                                 finish();
                             } else {

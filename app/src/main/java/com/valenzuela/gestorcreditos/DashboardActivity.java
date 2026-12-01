@@ -21,6 +21,10 @@ import androidx.core.view.WindowInsetsCompat;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.google.android.material.card.MaterialCardView;
 import com.google.firebase.messaging.FirebaseMessaging;
+import okhttp3.ResponseBody;
+import retrofit2.Call;
+import retrofit2.Callback;
+import retrofit2.Response;
 
 public class DashboardActivity extends AppCompatActivity {
     private TextView tvBienvenida;
@@ -28,6 +32,8 @@ public class DashboardActivity extends AppCompatActivity {
     private MaterialCardView cardProgramas, cardTutores, cardTiposActividad, cardSubtiposActividad, cardRegistrarActividad;
     private String matriculaAlumno = "";
     private String nombreAlumno = "";
+    private String rolUsuario = "alumno";
+    private int idTutor = 0;
 
     private final ActivityResultLauncher<String> permisoNotificaciones =
             registerForActivityResult(
@@ -73,30 +79,62 @@ public class DashboardActivity extends AppCompatActivity {
 
         SharedPreferences sesionPrefs = getSharedPreferences("sesion_usuario", MODE_PRIVATE);
         Intent intentRecibido = getIntent();
-        if (intentRecibido != null) {
-            String matExtra = intentRecibido.getStringExtra("MATRICULA_ALUMNO");
-            if (matExtra != null && !matExtra.isEmpty()) {
-                matriculaAlumno = matExtra;
+        boolean vieneDeLogin = intentRecibido != null &&
+                (intentRecibido.hasExtra("TIPO_USUARIO") || intentRecibido.hasExtra("ROL_USUARIO"));
+
+        if (vieneDeLogin) {
+            String tipoExtra = intentRecibido.getStringExtra("TIPO_USUARIO");
+            if (tipoExtra == null || tipoExtra.isEmpty()) {
+                tipoExtra = intentRecibido.getStringExtra("ROL_USUARIO");
             }
-            String nomExtra = intentRecibido.getStringExtra("NOMBRE_ALUMNO");
-            if (nomExtra != null && !nomExtra.isEmpty()) {
-                nombreAlumno = nomExtra;
+            rolUsuario = (tipoExtra != null && !tipoExtra.isEmpty()) ? tipoExtra : "alumno";
+            idTutor = intentRecibido.getIntExtra("ID_TUTOR", 0);
+
+            if ("tutor".equalsIgnoreCase(rolUsuario)) {
+                String nomTutor = intentRecibido.getStringExtra("NOMBRE_TUTOR");
+                if (nomTutor == null || nomTutor.isEmpty()) {
+                    nomTutor = intentRecibido.getStringExtra("NOMBRE_ALUMNO");
+                }
+                nombreAlumno = nomTutor != null ? nomTutor : "Tutor";
+                matriculaAlumno = "";
+            } else {
+                String matExtra = intentRecibido.getStringExtra("MATRICULA_ALUMNO");
+                String nomExtra = intentRecibido.getStringExtra("NOMBRE_ALUMNO");
+                matriculaAlumno = matExtra != null ? matExtra : "";
+                nombreAlumno = nomExtra != null ? nomExtra : "";
             }
-        }
-        if (matriculaAlumno.isEmpty()) {
-            matriculaAlumno = sesionPrefs.getString("MATRICULA_ALUMNO", "");
-        }
-        if (nombreAlumno.isEmpty()) {
-            nombreAlumno = sesionPrefs.getString("NOMBRE_ALUMNO", "");
-        }
-        if (!matriculaAlumno.isEmpty()) {
-            sesionPrefs.edit()
-                    .putString("MATRICULA_ALUMNO", matriculaAlumno)
-                    .putString("NOMBRE_ALUMNO", nombreAlumno)
-                    .apply();
+        } else {
+            rolUsuario = sesionPrefs.getString("TIPO_USUARIO",
+                    sesionPrefs.getString("ROL_USUARIO", "alumno"));
+            idTutor = sesionPrefs.getInt("ID_TUTOR", 0);
+            if ("tutor".equalsIgnoreCase(rolUsuario)) {
+                nombreAlumno = sesionPrefs.getString("NOMBRE_TUTOR",
+                        sesionPrefs.getString("NOMBRE_ALUMNO", "Tutor"));
+                matriculaAlumno = "";
+            } else {
+                matriculaAlumno = sesionPrefs.getString("MATRICULA_ALUMNO", "");
+                nombreAlumno = sesionPrefs.getString("NOMBRE_ALUMNO", "");
+            }
         }
 
-        if (!nombreAlumno.isEmpty()) {
+        SharedPreferences.Editor editor = sesionPrefs.edit()
+                .putString("TIPO_USUARIO", rolUsuario)
+                .putString("ROL_USUARIO", rolUsuario)
+                .putInt("ID_TUTOR", idTutor);
+        if ("tutor".equalsIgnoreCase(rolUsuario)) {
+            editor.putString("NOMBRE_TUTOR", nombreAlumno)
+                    .putString("NOMBRE_ALUMNO", nombreAlumno)
+                    .remove("MATRICULA_ALUMNO");
+        } else if (!matriculaAlumno.isEmpty()) {
+            editor.putString("MATRICULA_ALUMNO", matriculaAlumno)
+                    .putString("NOMBRE_ALUMNO", nombreAlumno)
+                    .remove("NOMBRE_TUTOR");
+        }
+        editor.apply();
+
+        if ("tutor".equalsIgnoreCase(rolUsuario) && !nombreAlumno.isEmpty()) {
+            tvBienvenida.setText("Bienvenido, Tutor " + nombreAlumno);
+        } else if (!nombreAlumno.isEmpty()) {
             tvBienvenida.setText("Bienvenido, " + nombreAlumno);
         } else if (!matriculaAlumno.isEmpty()) {
             tvBienvenida.setText("Bienvenido, Matrícula: " + matriculaAlumno);
@@ -151,35 +189,67 @@ public class DashboardActivity extends AppCompatActivity {
                 && ContextCompat.checkSelfPermission(
                         this, Manifest.permission.POST_NOTIFICATIONS
                 ) != PackageManager.PERMISSION_GRANTED) {
-
-            SharedPreferences preferencias =
-                    getSharedPreferences("firebase_messaging", MODE_PRIVATE);
-            boolean solicitado = preferencias.getBoolean(
-                    "permiso_solicitado", false
-            );
-
-            if (!solicitado) {
-                preferencias.edit()
-                        .putBoolean("permiso_solicitado", true).apply();
-                permisoNotificaciones.launch(
-                        Manifest.permission.POST_NOTIFICATIONS
-                );
-            }
+            permisoNotificaciones.launch(Manifest.permission.POST_NOTIFICATIONS);
         }
 
+        if ("tutor".equalsIgnoreCase(rolUsuario) && idTutor > 0) {
+            obtenerYGuardarTokenTutor(idTutor);
+        } else {
+            FirebaseMessaging.getInstance().getToken()
+                    .addOnCompleteListener(task -> {
+                        if (!task.isSuccessful()) {
+                            Log.e("FCM_EVENTOS",
+                                    "No se pudo obtener el token FCM",
+                                    task.getException());
+                            return;
+                        }
+
+                        String token = task.getResult();
+                        getSharedPreferences("firebase_messaging", MODE_PRIVATE)
+                                .edit().putString("token_actual", token).apply();
+                        Log.d("FCM_TOKEN", token);
+                    });
+        }
+    }
+
+    private void obtenerYGuardarTokenTutor(int idTutorActual) {
         FirebaseMessaging.getInstance().getToken()
                 .addOnCompleteListener(task -> {
                     if (!task.isSuccessful()) {
-                        Log.e("FCM_EVENTOS",
-                                "No se pudo obtener el token FCM",
-                                task.getException());
+                        Log.w("FCM_TOKEN", "Error al obtener el token FCM", task.getException());
                         return;
                     }
 
-                    String token = task.getResult();
+                    String tokenFCM = task.getResult();
+                    if (tokenFCM == null || tokenFCM.isEmpty()) return;
+
                     getSharedPreferences("firebase_messaging", MODE_PRIVATE)
-                            .edit().putString("token_actual", token).apply();
-                    Log.d("FCM_TOKEN", token);
+                            .edit().putString("token_actual", tokenFCM).apply();
+                    Log.d("FCM_TOKEN", tokenFCM);
+
+                    TokenTutorRequest req = new TokenTutorRequest(idTutorActual, tokenFCM);
+                    RetrofitClient.getInstance().getApi().actualizarTokenTutor(req)
+                            .enqueue(new Callback<>() {
+                                @Override
+                                public void onResponse(Call<ResponseBody> call, Response<ResponseBody> response) {
+                                    if (isFinishing() || isDestroyed()) return;
+                                    if (response.isSuccessful()) {
+                                        Log.d("FCM_EVENTOS", "Token FCM del tutor actualizado en el servidor");
+                                        Toast.makeText(
+                                                DashboardActivity.this,
+                                                "Notificaciones de tutor activadas",
+                                                Toast.LENGTH_SHORT
+                                        ).show();
+                                    } else {
+                                        Log.w("FCM_EVENTOS", "No se pudo guardar token del tutor. HTTP " + response.code());
+                                    }
+                                }
+
+                                @Override
+                                public void onFailure(Call<ResponseBody> call, Throwable t) {
+                                    Log.e("FCM_TOKEN", "Error al guardar token del tutor: " + t.getMessage(), t);
+                                }
+                            });
                 });
     }
 }

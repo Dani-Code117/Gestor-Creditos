@@ -8,8 +8,11 @@ import android.widget.EditText;
 import android.widget.ListView;
 import android.widget.Toast;
 
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.Toolbar;
+
+import com.google.firebase.messaging.FirebaseMessaging;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -50,11 +53,60 @@ public class TutoresActivity extends AppCompatActivity {
 
         btnGuardar.setOnClickListener(v -> validarYEnviar());
 
+        // Clic corto: vincular este dispositivo al tutor para recibir notificaciones push
+        lvTutores.setOnItemClickListener((parent, view, position, id) -> {
+            if (listaTutores != null && position >= 0 && position < listaTutores.size()) {
+                Tutor t = listaTutores.get(position);
+                confirmarVincularDispositivo(t);
+            }
+        });
+
         // Eliminar con clic largo
         lvTutores.setOnItemLongClickListener((parent, view, position, id) -> {
-            Tutor t = listaTutores.get(position);
-            eliminarTutor(t.getId());
+            if (listaTutores != null && position >= 0 && position < listaTutores.size()) {
+                Tutor t = listaTutores.get(position);
+                eliminarTutor(t.getId());
+            }
             return true;
+        });
+    }
+
+    private void confirmarVincularDispositivo(Tutor tutor) {
+        new AlertDialog.Builder(this)
+                .setTitle("Notificaciones Push")
+                .setMessage("¿Deseas registrar este dispositivo para recibir notificaciones de las actividades de los alumnos del tutor " + tutor.getNombre() + "?")
+                .setPositiveButton("Vincular", (dialog, which) -> registrarTokenEnTutor(tutor))
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+
+    private void registrarTokenEnTutor(Tutor tutor) {
+        FirebaseMessaging.getInstance().getToken().addOnCompleteListener(task -> {
+            if (!task.isSuccessful() || task.getResult() == null || task.getResult().isEmpty()) {
+                Toast.makeText(this, "No se pudo obtener el token FCM de este dispositivo", Toast.LENGTH_LONG).show();
+                return;
+            }
+            String tokenFCM = task.getResult();
+            TokenTutorRequest req = new TokenTutorRequest(tutor.getId(), tokenFCM);
+            RetrofitClient.getInstance().getApi().actualizarTokenTutor(req).enqueue(new Callback<>() {
+                @Override
+                public void onResponse(Call<ResponseBody> call, Response<ResponseBody> response) {
+                    if (response.isSuccessful()) {
+                        Toast.makeText(TutoresActivity.this,
+                                "Dispositivo vinculado al tutor " + tutor.getNombre(),
+                                Toast.LENGTH_LONG).show();
+                    } else {
+                        Toast.makeText(TutoresActivity.this,
+                                "Error al vincular token (HTTP " + response.code() + ")",
+                                Toast.LENGTH_LONG).show();
+                    }
+                }
+
+                @Override
+                public void onFailure(Call<ResponseBody> call, Throwable t) {
+                    Toast.makeText(TutoresActivity.this, "Error de red al guardar token", Toast.LENGTH_SHORT).show();
+                }
+            });
         });
     }
 

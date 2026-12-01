@@ -62,12 +62,12 @@
                     android:textColor="?attr/colorOnSurface"
                     android:layout_marginBottom="20dp" />
 
-                <!-- Campo Matrícula M3 -->
+                <!-- Campo Matrícula / Clave o Correo de Tutor M3 -->
                 <com.google.android.material.textfield.TextInputLayout
                     style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:hint="Matrícula"
+                    android:hint="Matrícula, Clave o Correo"
                     app:startIconDrawable="@drawable/ic_people"
                     android:layout_marginBottom="16dp">
 
@@ -112,7 +112,8 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Demo: Matrícula 12345 | Pass: admin123"
+            android:gravity="center"
+            android:text="Alumno: 12345 / admin123\nTutor: Clave o Correo / 1234"
             android:textAppearance="?attr/textAppearanceBodySmall"
             android:textColor="?attr/colorOnSurfaceVariant"
             android:layout_marginTop="28dp" />
