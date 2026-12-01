@@ -20,6 +20,8 @@ SET time_zone = "+00:00";
 --
 -- Base de datos: `creditos_db`
 --
+CREATE DATABASE IF NOT EXISTS `creditos_db` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
+USE `creditos_db`;
 
 -- --------------------------------------------------------
 
